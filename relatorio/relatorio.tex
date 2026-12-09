@@ -1,0 +1,414 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+\graphicspath{{../resultados/figuras/}}
+\newcommand{\mdot}{\dot{m}}
+
+\title{\textbf{Termofluidodinâmica II --- Trabalho 1}\\[4pt]
+\large Análise térmica e aerodinâmica de um gabinete eletrônico com ventilação forçada}
+\author{Nome do(a) aluno(a) --- N\textsuperscript{o} USP}
+\date{Dezembro de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Desenvolve-se um modelo de primeira ordem (rede de resistências aerodinâmicas acoplada a balanços de energia) para um gabinete eletrônico com cinco canais entre placas de circuito impresso e uma fonte de alimentação em paralelo, ventilado por um ventilador em sucção. Na configuração original, o ponto de operação é $\mdot = 7{,}87$~g/s e $\Delta p = 3{,}50$~Pa; a grelha de entrada responde por 94\,\% da perda de pressão total e o canal 5 (40~W) apresenta a maior temperatura de saída do ar, 53,9~°C. A análise paramétrica mostra que a vazão cresce de forma fortemente sublinear com a área livre da entrada, aproximando-se assintoticamente da vazão livre do ventilador (9,0~g/s). Entre as alternativas de projeto, apenas o aumento da área livre da entrada (A) reduz a temperatura máxima; as modificações na fonte (B, C e D) desviam ar dos canais e \emph{elevam} a temperatura do canal 5, embora resfriem a fonte. O modelo foi implementado em Python e em MATLAB, com resultados idênticos e verificação de conservação de massa, energia e fechamento de pressão.
+\end{abstract}
+
+\tableofcontents
+
+%=====================================================================
+\section{Introdução e objetivos}
+A temperatura de operação de componentes eletrônicos determina sua confiabilidade. Em equipamentos com ventilação forçada, a vazão que efetivamente atravessa o gabinete não é a vazão nominal do ventilador: ela resulta do equilíbrio entre a curva característica do ventilador e a resistência aerodinâmica do sistema, e se distribui entre os caminhos internos conforme as resistências de cada ramo.
+
+Os objetivos deste trabalho são: (i) construir um modelo matemático da rede de escoamento e dos balanços térmicos do gabinete descrito por \textsc{Ellison} (1995); (ii) implementá-lo computacionalmente de forma parametrizada; (iii) analisar a configuração original; (iv) estudar a influência da fração de área livre da entrada; e (v) avaliar alternativas de projeto, discutindo-as fisicamente.
+
+%=====================================================================
+\section{Descrição do sistema}
+O gabinete tem $300\times200\times125$~mm. O ar ambiente (25~°C) entra por uma região perfurada de $200\times25$~mm com 50\,\% de área livre, divide-se entre cinco canais de $25\times125$~mm de seção e 250~mm de comprimento (entre placas de circuito impresso) e uma passagem de $75\times125$~mm pela fonte de alimentação, reúne-se a jusante e é descarregado pelo ventilador. A fonte possui grelhas de entrada e saída com 35\,\% de área livre e dez obstáculos internos com 50\,\% de área livre.
+
+As propriedades do ar são $\rho = 1{,}124$~kg/m³, $\mu = 1{,}85\times10^{-5}$~Pa·s e $c_p = 1005$~J/(kg·K). As cargas térmicas transferidas ao ar são 20~W em cada canal 1 a 4, 40~W no canal 5 (10~W da placa 4 + 30~W da placa 5, cuja face externa é adiabática) e 25~W na fonte, totalizando $\dot Q_{tot}=145$~W.
+
+%=====================================================================
+\section{Modelo matemático (Parte I)}
+
+\subsection{Hipóteses}
+\begin{enumerate}
+\item Regime permanente, escoamento incompressível e propriedades constantes (avaliadas a uma temperatura de referência única).
+\item Os volumes a montante e a jusante dos canais e da fonte são \emph{plenums} de pressão uniforme; portanto todos os ramos em paralelo estão submetidos à mesma diferença de pressão $\Delta p_{par}$.
+\item As perdas dos elementos são independentes e aditivas (sem interação entre esteiras de elementos próximos).
+\item O atrito nas paredes da passagem da fonte é desprezado diante das perdas nas grelhas e obstáculos; a área geométrica das grelhas da fonte é a própria seção da passagem ($A_f = 75\times125$~mm²).
+\item O ventilador é representado por sua curva de pressão estática; a pressão dinâmica de descarga já está incorporada a ela.
+\item Paredes externas adiabáticas; variações de energia cinética e potencial desprezadas; todo o calor dissipado é transferido ao ar do respectivo caminho.
+\item As vazões dos ramos são independentes das cargas térmicas (efeitos de empuxo e variação de $\rho$ e $\mu$ com a temperatura desprezados).
+\end{enumerate}
+
+\subsection{Rede de resistências aerodinâmicas}
+A Figura~\ref{fig:rede} mostra a rede equivalente. A grelha de entrada está em série com o conjunto em paralelo formado pelos cinco canais e pela fonte; dentro da fonte, grelha de entrada, dez obstáculos e grelha de saída estão em série. O ventilador fornece a elevação de pressão que vence a soma das perdas.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  R/.style={draw, rectangle, minimum width=1.25cm, minimum height=0.5cm, fill=blue!8, font=\footnotesize},
+  >=Stealth, node distance=0.4cm]
+\node (amb) at (0,0) {\footnotesize Ambiente};
+\node[R, right=0.6cm of amb] (Rin) {$R_{ent}$};
+\coordinate (A) at (3.6,0);
+\coordinate (B) at (11.0,0);
+\foreach \y/\n in {2.2/1, 1.45/2, 0.7/3, -0.05/4, -0.8/5} {
+  \node[R] (c\n) at (7.3,\y) {canal \n};
+  \draw (A|-c\n) -- (c\n.west); \draw (c\n.east) -- (B|-c\n);
+}
+\node[R, fill=orange!12] (fe) at (5.4,-1.8) {$R_{f,e}$};
+\node[R, fill=orange!12] (fo) at (7.3,-1.8) {$10\,R_{o}$};
+\node[R, fill=orange!12] (fs) at (9.2,-1.8) {$R_{f,s}$};
+\draw (A|-fe) -- (fe.west); \draw (fe) -- (fo); \draw (fo) -- (fs); \draw (fs.east) -- (B|-fs);
+\draw (A|-c1) -- (A|-fe); \draw (B|-c1) -- (B|-fs);
+\draw[->] (amb) -- (Rin); \draw (Rin.east) -- (A);
+\node[draw, circle, minimum size=0.9cm, fill=gray!10, font=\footnotesize] (fan) at (12.2,0) {Vent.};
+\draw (B) -- (fan.west);
+\node (amb2) at (13.8,0) {\footnotesize Ambiente};
+\draw[->] (fan) -- (amb2);
+\node[font=\scriptsize, gray] at (3.6,2.7) {plenum de entrada};
+\node[font=\scriptsize, gray] at (11.0,2.7) {plenum de saída};
+\node[font=\scriptsize, orange!70!black] at (7.3,-2.4) {fonte de alimentação (série)};
+\end{tikzpicture}
+\caption{Rede de resistências aerodinâmicas do gabinete: entrada em série com seis ramos em paralelo.}
+\label{fig:rede}
+\end{figure}
+
+\subsection{Expressões das perdas de pressão}
+
+\paragraph{Entrada perfurada do gabinete.} Pela correlação de Collar, com $C=1{,}5$ e velocidade superficial $V_g = \mdot/(\rho A_g)$:
+\begin{equation}
+K_{ent} = C\frac{1-\sigma}{\sigma^2},\qquad
+\Delta p_{ent} = K_{ent}\frac{\rho V_g^2}{2} = \underbrace{\frac{K_{ent}}{2\rho A_{g}^2}}_{R_{ent}}\mdot^2 .
+\end{equation}
+Com $A_g = 5{,}0\times10^{-3}$~m² e $\sigma=0{,}5$: $K_{ent}=3{,}00$ e $R_{ent}=5{,}34\times10^{4}$~Pa/(kg/s)².
+
+\paragraph{Canais entre placas.} Com $D_h = 4A_c/P_c = 41{,}67$~mm, $\alpha = 25/125 = 0{,}2$ e $f = (f\mathrm{Re})/\mathrm{Re}$, $\mathrm{Re}=\rho V_c D_h/\mu$:
+\begin{equation}
+f\mathrm{Re} = 96(1 - 1{,}3553\alpha + 1{,}9467\alpha^2 - 1{,}7012\alpha^3 + 0{,}9564\alpha^4 - 0{,}2537\alpha^5) = 76{,}29,
+\end{equation}
+\begin{equation}
+\Delta p_c = \left(\frac{fL}{D_h}+\zeta\right)\frac{\rho V_c^2}{2}
+= \underbrace{\frac{(f\mathrm{Re})\,\mu L}{2 D_h^2}}_{b_V} V_c + \underbrace{\frac{\zeta\rho}{2}}_{a_V} V_c^2
+= b_c\,\mdot_c + a_c\,\mdot_c^2 ,
+\end{equation}
+com $a_c=\zeta/(2\rho A_c^2) = 8{,}52\times10^{4}$~Pa/(kg/s)² e $b_c = (f\mathrm{Re})\mu L/(2\rho A_c D_h^2) = 28{,}9$~Pa/(kg/s). Note que o termo de atrito laminar é \emph{linear} na vazão.
+
+\paragraph{Fonte de alimentação.} As grelhas usam a correlação de Collar com a velocidade de face $V_f = \mdot_f/(\rho A_f)$; cada obstáculo é uma contração seguida de expansão referida à velocidade na área livre $V_l = V_f/\sigma_o$:
+\begin{gather}
+\Delta p_{f,e} = K(\sigma_{f,e})\frac{\rho V_f^2}{2},\qquad \Delta p_{f,s} = K(\sigma_{f,s})\frac{\rho V_f^2}{2},\\
+\Delta p_{o} = n_o(\zeta_c+\zeta_e)\frac{\rho V_l^2}{2},\qquad \zeta_c = \left(\frac{1}{C_c}-1\right)^2 = 0{,}3757,\quad \zeta_e = (1-\sigma_o)^2 = 0{,}25.
+\end{gather}
+Referindo tudo a $V_f$, a fonte é uma única resistência quadrática:
+\begin{equation}
+\Delta p_f = K_f\frac{\rho V_f^2}{2} = R_f\,\mdot_f^2,\qquad
+K_f = K(\sigma_{f,e}) + K(\sigma_{f,s}) + \frac{n_o(\zeta_c+\zeta_e)}{\sigma_o^2} = 7{,}96+7{,}96+25{,}03 = 40{,}94,
+\end{equation}
+e $R_f = K_f/(2\rho A_f^2) = 2{,}07\times10^{5}$~Pa/(kg/s)².
+
+\subsection{Distribuição das vazões e curva característica do sistema}
+A conservação da massa no plenum de entrada e a igualdade de pressão entre os ramos em paralelo fornecem
+\begin{equation}
+\mdot = \sum_{i=1}^{5}\mdot_{c,i} + \mdot_f,\qquad
+\Delta p_{par} = a_c\mdot_{c,i}^2 + b_c\mdot_{c,i} = R_f\mdot_f^2 \quad (i=1,\dots,5).
+\end{equation}
+Como os cinco canais têm a mesma geometria, $\mdot_{c,i}=\mdot_c$ (a carga térmica não altera a vazão sob a hipótese 7). Cada ramo admite inversão explícita:
+\begin{equation}
+\mdot_c(\Delta p) = \frac{-b_c + \sqrt{b_c^2 + 4a_c\Delta p}}{2a_c},\qquad
+\mdot_f(\Delta p) = \sqrt{\Delta p/R_f},
+\end{equation}
+de modo que, para cada vazão total $\mdot$, $\Delta p_{par}$ é a raiz única (função monótona) de
+\begin{equation}
+g(\Delta p_{par}) = 5\,\mdot_c(\Delta p_{par}) + \mdot_f(\Delta p_{par}) - \mdot = 0 .
+\end{equation}
+A curva característica do sistema e o ponto de operação são, então,
+\begin{equation}
+\Delta p_{sis}(\mdot) = R_{ent}\mdot^2 + \Delta p_{par}(\mdot),\qquad
+\Delta p_{vent}(\mdot^*) = \Delta p_{sis}(\mdot^*),
+\end{equation}
+em que $\Delta p_{vent}$ é obtida por interpolação linear de 19 pontos digitalizados da Figura 2 do enunciado (arquivo \texttt{dados/curva\_ventilador.csv}). As duas equações escalares são resolvidas pelo método de Brent (Python, \texttt{scipy.optimize.brentq}) ou \texttt{fzero} (MATLAB), com tolerância $10^{-14}$.
+
+\subsection{Balanços de energia}
+Para o volume de controle de cada caminho, em regime permanente, com paredes externas adiabáticas e sem variações de energias cinética e potencial, a primeira lei se reduz a
+\begin{equation}
+\dot Q_i = \mdot_i c_p (T_{s,i} - T_{amb})\quad\Rightarrow\quad
+T_{s,i} = T_{amb} + \frac{\dot Q_i}{\mdot_i c_p}.
+\end{equation}
+No plenum de saída as correntes se misturam adiabaticamente; com $c_p$ constante,
+\begin{equation}
+\mdot\, T_d = \sum_i \mdot_i T_{s,i}\quad\Rightarrow\quad
+T_d = T_{amb} + \frac{\dot Q_{tot}}{\mdot c_p},
+\end{equation}
+isto é, a temperatura de descarga depende apenas da vazão total, enquanto as temperaturas de cada caminho dependem da razão \emph{local} entre carga e vazão. A diferença entre as duas expressões de $T_d$ é usada como verificação da conservação de energia.
+
+%=====================================================================
+\section{Implementação computacional}
+O modelo foi implementado de forma idêntica em Python (\texttt{python/modelo\_gabinete.py}) e MATLAB (\texttt{matlab/funcoes/}). Todos os dados geométricos, frações de área livre, coeficientes e cargas térmicas estão concentrados em uma estrutura de parâmetros (\texttt{Parametros} / \texttt{parametros\_padrao}); as alternativas e o estudo paramétrico são obtidos apenas alterando campos dessa estrutura, sem reformular as equações.
+
+\paragraph{Verificações.} Em cada solução são calculados: (i) o erro de massa $5\mdot_c+\mdot_f-\mdot$; (ii) o erro de energia $\mdot c_p (T_d - T_{amb}) - \dot Q_{tot}$, em que $T_d$ é calculada pela média ponderada das correntes; (iii) o fechamento de pressão $\Delta p_{vent} - \Delta p_{ent} - \Delta p_{par}$; e (iv) os resíduos de cada ramo, recalculando $\Delta p_c$ e $\Delta p_f$ pelas expressões diretas a partir das vazões obtidas. Na configuração original esses valores são, respectivamente, $0$~kg/s, $8\times10^{-14}$~W, $1\times10^{-13}$~Pa e $<10^{-16}$~Pa, isto é, zero na precisão de máquina. As implementações em Python e MATLAB produzem os mesmos resultados em todos os algarismos apresentados.
+
+%=====================================================================
+\section{Resultados da configuração original (Parte II)}
+
+\subsection{Ponto de operação}
+A Figura~\ref{fig:op} mostra as curvas do ventilador e do sistema. O ponto de operação é
+\[
+\mdot = 7{,}87\ \text{g/s}\ (7{,}00\ \text{L/s} \approx 14{,}8\ \text{cfm}),\qquad \Delta p_{vent} = 3{,}50\ \text{Pa}.
+\]
+O ventilador opera a 87\,\% de sua vazão livre (9,0~g/s), na região de baixa pressão e grande inclinação da curva. Uma incerteza de $\pm0{,}3$~Pa na digitalização da curva altera a vazão em apenas $\pm0{,}08$~g/s ($\pm1\,\%$), pois a curva do ventilador é muito inclinada nessa região.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{p2_ponto_operacao.png}
+\caption{Curvas características do ventilador e do sistema; ponto de operação da configuração original.}
+\label{fig:op}
+\end{figure}
+
+\subsection{Vazões, velocidades e números de Reynolds}
+
+\begin{table}[H]
+\centering
+\caption{Resultados da configuração original.}
+\label{tab:orig}
+\begin{tabular}{lrl}
+\toprule
+Grandeza & Valor & Unidade \\
+\midrule
+Vazão mássica total & 7,865 & g/s \\
+Elevação de pressão do ventilador & 3,504 & Pa \\
+Vazão mássica por canal (cada) & 1,376 & g/s \\
+Vazão mássica na fonte & 0,985 & g/s \\
+Fração da vazão nos canais / na fonte & 87,5 / 12,5 & \% \\
+Velocidade superficial na entrada $V_g$ (nas perfurações $V_l$) & 1,40 (2,80) & m/s \\
+Velocidade média nos canais $V_c$ & 0,392 & m/s \\
+Velocidade de face na fonte $V_f$ (nos obstáculos $V_l$) & 0,093 (0,187) & m/s \\
+Número de Reynolds dos canais $\mathrm{Re}_{D_h}$ & 992 & -- \\
+Comprimento de entrada hidrodinâmica $L_h \approx 0{,}05\,\mathrm{Re}\,D_h$ & 2,07 & m \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cada canal recebe 17,5\,\% da vazão e a fonte 12,5\,\%, embora a seção da fonte seja três vezes a de um canal: as grelhas (35\,\%) e os dez obstáculos tornam a resistência da fonte muito maior. Em termos de resistência quadrática, $R_f = 2{,}07\times10^5$~Pa/(kg/s)² contra $a_c = 8{,}5\times10^4$~Pa/(kg/s)² em cada canal; o coeficiente global da fonte é $K_f = 40{,}9$ (base na velocidade de face), contra $fL/D_h+\zeta \approx 2{,}33$ no canal (base na velocidade média do canal).
+
+\paragraph{Adequação da hipótese de escoamento desenvolvido.} Com $\mathrm{Re}\approx 990$ o escoamento é laminar, mas o comprimento de entrada hidrodinâmica ($L_h\approx 2{,}1$~m) é cerca de oito vezes maior que o comprimento do canal ($L=0{,}25$~m, $L/L_h = 0{,}12$). O escoamento está, portanto, \emph{em desenvolvimento em todo o canal}: as camadas-limite das placas não se encontram, e o atrito médio real (fator de atrito aparente, que inclui o excesso de quantidade de movimento na região de entrada) é sensivelmente maior que o previsto por $f\mathrm{Re}=76{,}3$. O mesmo vale para o desenvolvimento térmico ($L_t \approx 0{,}05\,\mathrm{Re\,Pr}\,D_h \approx 1{,}5$~m), o que implica coeficientes de convecção locais maiores que os de escoamento desenvolvido — relevante para a temperatura das placas, não para a do ar. Na prática, o erro é parcialmente absorvido pelo coeficiente $\zeta=1{,}87$, e, como o atrito representa apenas 1,1\,\% da perda total, seu impacto no ponto de operação é desprezível; porém ele afeta a \emph{divisão} de vazão entre canais e fonte (um canal mais resistivo empurraria mais ar para a fonte).
+
+\subsection{Perdas de pressão}
+\begin{table}[H]
+\centering
+\caption{Perdas de pressão nos elementos (configuração original).}
+\begin{tabular}{llrr}
+\toprule
+Caminho & Elemento & $\Delta p$ [Pa] & \% de $\Delta p_{vent}$ \\
+\midrule
+Série & Entrada do gabinete & 3,302 & 94,3 \\
+\midrule
+Canal (cada) & Atrito ($fL/D_h$) & 0,040 & 1,1 \\
+ & Singular ($\zeta$) & 0,161 & 4,6 \\
+ & \textbf{Total do ramo} & \textbf{0,201} & \textbf{5,7} \\
+\midrule
+Fonte & Grelha de entrada & 0,039 & 1,1 \\
+ & 10 obstáculos & 0,123 & 3,5 \\
+ & Grelha de saída & 0,039 & 1,1 \\
+ & \textbf{Total do ramo} & \textbf{0,201} & \textbf{5,7} \\
+\midrule
+\multicolumn{2}{l}{Total (entrada + paralelo) = ventilador} & 3,504 & 100 \\
+\bottomrule
+\end{tabular}
+\label{tab:perdas}
+\end{table}
+
+A Figura~\ref{fig:perdas} representa os dois caminhos série possíveis (ambiente $\to$ entrada $\to$ canal $\to$ ventilador e ambiente $\to$ entrada $\to$ fonte $\to$ ventilador). Ambos acumulam a mesma perda total, pois compartilham a entrada e os ramos em paralelo têm o mesmo $\Delta p$; somar as perdas de ramos paralelos seria um erro.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth]{p2_participacao_perdas.png}\\[2pt]
+\includegraphics[width=0.82\textwidth]{p2_perdas_ramos_paralelo.png}
+\caption{Participação dos elementos na perda de pressão total, respeitando as associações em série e em paralelo (acima) e detalhe dos ramos em paralelo (abaixo).}
+\label{fig:perdas}
+\end{figure}
+
+\subsection{Temperaturas}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{p2_vazoes_temperaturas.png}
+\caption{Distribuição das vazões e temperaturas de saída do ar por caminho.}
+\label{fig:temp}
+\end{figure}
+
+As temperaturas de saída são 39,5~°C nos canais 1 a 4 ($\Delta T=14{,}5$~K), 53,9~°C no canal 5 ($\Delta T=28{,}9$~K), 50,3~°C na fonte ($\Delta T=25{,}3$~K) e 43,3~°C na descarga ($\Delta T=18{,}3$~K).
+
+\subsection{Discussão da configuração original}
+\paragraph{Restrição dominante.} A grelha de entrada é, de longe, a restrição dominante: concentra 94\,\% da perda. Ela tem área geométrica pequena ($5{,}0\times10^{-3}$~m², contra $2{,}5\times10^{-2}$~m² da seção transversal do gabinete) e 50\,\% de área livre, resultando na maior velocidade do sistema (2,8~m/s nas perfurações). Como a perda escala com $V^2$, todas as demais resistências — que veem velocidades de 0,1 a 0,4~m/s — são secundárias para o ponto de operação.
+
+\paragraph{Distribuição das vazões.} A divisão de vazão é decidida apenas pelas resistências relativas dos ramos em paralelo e não pelas cargas térmicas: os cinco canais recebem vazões idênticas, apesar de o canal 5 dissipar o dobro dos demais. Não há mecanismo de autorregulação no modelo de convecção forçada.
+
+\paragraph{Caminho de maior temperatura.} O canal 5 é o caminho crítico (53,9~°C), por combinar a maior carga (40~W) com a mesma vazão dos outros canais. A fonte é o segundo caminho mais quente (50,3~°C): sua carga é moderada (25~W), mas ela recebe apenas 72\,\% da vazão de um canal. A temperatura de descarga (43,3~°C) subestima em mais de 10~K a condição dos caminhos críticos — a média esconde a má distribuição.
+
+%=====================================================================
+\section{Influência da área livre da entrada (Parte III)}
+A fração de área livre da entrada foi variada de 30\,\% a 90\,\% (passo de 1\,\%), mantendo a geometria da região perfurada e todos os demais parâmetros. Os resultados completos estão em \texttt{resultados/tabelas/parte3\_parametrico.csv}; a Tabela~\ref{tab:param} resume pontos selecionados.
+
+\begin{table}[H]
+\centering
+\caption{Efeito da fração de área livre da entrada.}
+\label{tab:param}
+\begin{tabular}{rrrrrrrrr}
+\toprule
+$\sigma$ & $K_{ent}$ & $\mdot$ [g/s] & $\Delta p_{vent}$ [Pa] & $\mdot_c$ [g/s] & $\mdot_f$ [g/s] & $T_5$ [°C] & $T_f$ [°C] & $T_d$ [°C] \\
+\midrule
+0,30 & 11,67 & 6,12 & 7,89 & 1,066 & 0,785 & 62,3 & 56,7 & 48,6 \\
+0,40 & 5,63 & 7,23 & 5,41 & 1,264 & 0,913 & 56,5 & 52,3 & 45,0 \\
+0,50 & 3,00 & 7,87 & 3,50 & 1,376 & 0,985 & 53,9 & 50,3 & 43,3 \\
+0,60 & 1,67 & 8,27 & 2,25 & 1,447 & 1,031 & 52,5 & 49,1 & 42,5 \\
+0,75 & 0,67 & 8,63 & 1,12 & 1,511 & 1,072 & 51,3 & 48,2 & 41,7 \\
+0,90 & 0,19 & 8,83 & 0,51 & 1,547 & 1,095 & 50,7 & 47,7 & 41,3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{p3_resistencia_entrada.png}
+\caption{Coeficiente de perda e resistência aerodinâmica da entrada em função da fração de área livre (escala logarítmica).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{p3_vazao_pressao.png}
+\caption{Vazão mássica total e elevação de pressão do ventilador (com a partição entre entrada e ramos em paralelo).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{p3_vazoes_ramos.png}
+\end{minipage}\hfill
+\begin{minipage}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{p3_temperaturas.png}
+\end{minipage}
+\caption{Vazões nos ramos (esquerda) e temperaturas de saída (direita) em função da área livre da entrada.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{p3_curvas_sistema.png}
+\caption{Curva do ventilador e curvas do sistema para $\sigma = 30$, 50, 75 e 90\,\%.}
+\label{fig:curvas}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{p3_ganho_marginal.png}
+\caption{Ganhos marginais de vazão e de temperatura por ponto percentual de área livre.}
+\label{fig:marg}
+\end{figure}
+
+\paragraph{(a) Proporcionalidade entre área livre e vazão.} Não há proporcionalidade. Triplicar a área livre (30\,\% $\to$ 90\,\%) aumenta a vazão em apenas 44\,\%; aumentá-la em 50\,\% (50\,\% $\to$ 75\,\%) eleva a vazão em 9,7\,\%. Duas não linearidades se compõem: (i) a resistência da entrada varia com $(1-\sigma)/\sigma^2$ e cai 63 vezes no intervalo; (ii) a vazão é limitada pela curva do ventilador, cuja pressão disponível cai à medida que a vazão aumenta. A vazão total responde à resistência \emph{total} e, como $\mdot \propto \Delta p^{1/2}$, mesmo uma redução grande da resistência produz um ganho modesto quando o ventilador já opera perto da vazão livre.
+
+\paragraph{(b) Influência sobre o ponto de operação.} Aumentar $\sigma$ abate a curva do sistema (Figura~\ref{fig:curvas}), deslocando o ponto de operação para a direita e para baixo ao longo da curva do ventilador: a elevação de pressão cai de 7,9~Pa ($\sigma=30\,\%$) para 0,5~Pa ($\sigma=90\,\%$). Ao mesmo tempo, a participação da entrada na perda total cai de 98\,\% para 51\,\%, e os ramos internos passam a ter peso relevante. Os pequenos ``joelhos'' visíveis nas curvas (por exemplo, perto de $\sigma \approx 37\,\%$) correspondem à passagem do ponto de operação por vértices da curva do ventilador interpolada linearmente — um artefato da digitalização, não um fenômeno físico.
+
+\paragraph{(c) Regiões de ganhos térmicos reduzidos.} Sim. A Figura~\ref{fig:marg} mostra que o ganho marginal de vazão por ponto percentual de área livre cai mais de uma ordem de grandeza entre 30\,\% e 90\,\% (de 0,14 para 0,010~g/s por ponto percentual). Acima de $\sigma\approx 62\,\%$ a temperatura do canal 5 diminui menos de 0,1~K por ponto percentual: de 75\,\% para 90\,\% ganha-se apenas 0,6~K, ao custo de uma grelha mecanicamente mais frágil e menos eficaz como barreira a objetos, poeira e interferência eletromagnética. Em contrapartida, entre 30\,\% e 50\,\% o ganho é expressivo (8,4~K no canal 5). Além disso, a entrada não altera a \emph{distribuição} de vazão: a razão $\mdot_f/\mdot$ permanece entre 12,4\,\% e 12,8\,\% em toda a faixa, e o canal 5 continua sendo o caminho crítico.
+
+\paragraph{(d) Vazão máxima na ausência de resistência.} Com resistência nula, a curva do sistema coincide com o eixo das abscissas e o ventilador opera na sua vazão livre, $\mdot_{max} \approx 9{,}0$~g/s (8,0~L/s), onde a elevação de pressão é nula. É um limite assintótico inalcançável: mesmo com $\sigma \to 1$ a entrada ainda tem perdas e os canais e a fonte mantêm sua resistência. Com $\sigma = 90\,\%$ já se obtém 98\,\% desse valor. Nessa condição, mantida a partição de 17,5\,\% por canal, o canal 5 receberia 1,58~g/s e o ar ainda sairia a $\approx 50$~°C, mostrando que o problema térmico remanescente é de distribuição, não de vazão.
+
+%=====================================================================
+\section{Avaliação de alternativas de projeto (Parte IV)}
+
+\begin{table}[H]
+\centering
+\caption{Comparação das alternativas (cada uma aplicada individualmente à configuração original; D combina A, B e C).}
+\label{tab:alt}
+\small
+\begin{tabular}{llrrrrrrrr}
+\toprule
+Alt. & Modificação & $\mdot$ & $\Delta p_{vent}$ & $\mdot_c$ & $\mdot_f$ & $T_5$ & $T_f$ & $T_d$ & $T_{max}$ \\
+ & & [g/s] & [Pa] & [g/s] & [g/s] & [°C] & [°C] & [°C] & [°C] \\
+\midrule
+Orig. & -- & 7,87 & 3,50 & 1,376 & 0,985 & 53,9 & 50,3 & 43,3 & 53,9 (c5) \\
+A & entrada 50 $\to$ 75\,\% & 8,63 & 1,12 & 1,511 & 1,072 & \textbf{51,3} & 48,2 & 41,7 & \textbf{51,3} (c5) \\
+B & grelhas fonte 35 $\to$ 70\,\% & 7,87 & 3,50 & 1,337 & 1,185 & 54,8 & 46,0 & 43,3 & 54,8 (c5) \\
+C & obstáculos 50 $\to$ 75\,\% & 7,87 & 3,49 & 1,324 & 1,250 & 55,1 & 44,9 & 43,3 & 55,1 (c5) \\
+D & A + B + C & 8,64 & 1,08 & 1,333 & 1,975 & 54,9 & \textbf{37,6} & 41,7 & 54,9 (c5) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p4_alternativas.png}
+\caption{Temperaturas de saída e vazão total para cada alternativa.}
+\end{figure}
+
+\paragraph{Qual alternativa oferece maior potencial de melhoria térmica?} Considerando o critério que governa a confiabilidade — a maior temperatura entre os seis caminhos — a alternativa \textbf{A} é a única que melhora o projeto: reduz $T_{max}$ de 53,9 para 51,3~°C ($-2{,}6$~K) e diminui todas as temperaturas, porque atua sobre a resistência dominante e aumenta a vazão total em 9,7\,\% sem alterar a partição entre os ramos.
+
+As alternativas B e C atuam sobre um ramo em paralelo que representa apenas 6\,\% da perda total. Por isso praticamente não alteram a vazão total ($<0{,}1\,\%$), mas \emph{redistribuem} o ar: a fonte passa de 12,5\,\% para 15--16\,\% da vazão, e cada canal perde 3--4\,\% da sua. A fonte esfria 4--5~K, mas o canal 5 aquece 0,9--1,2~K e continua sendo o caminho crítico — $T_{max}$ piora.
+
+A alternativa D, apesar de ter a maior vazão total (8,64~g/s) e a menor temperatura de descarga (empatada com A), resulta em $T_{max} = 54{,}9$~°C, \emph{pior} que a configuração original. A redução simultânea da resistência da fonte por um fator de $\approx4{,}3$ ($K_f$ de 40,9 para 9,6) faz a fonte capturar 22,9\,\% da vazão (contra 12,5\,\%); a vazão em cada canal cai para 1,333~g/s, abaixo do valor original. O ganho de vazão total de D é inteiramente absorvido pela fonte, que já era o segundo caminho menos crítico.
+
+\paragraph{O aumento da vazão total melhora necessariamente o resfriamento de todos os componentes?} Não. A temperatura de cada caminho depende da vazão \emph{local}, $T_{s,i}-T_{amb} = \dot Q_i/(\mdot_i c_p)$; apenas a temperatura de descarga depende da vazão total. Uma modificação que reduz a resistência de um ramo em paralelo aumenta a vazão total, mas pode retirar ar dos demais ramos. A alternativa D demonstra isso: maior vazão total, menor $T_d$ e, ainda assim, maior temperatura no componente crítico. Uma melhoria eficaz deve ser avaliada pelo pior caminho, não pela média.
+
+%=====================================================================
+\section{Discussão e conclusões (Parte V)}
+
+\paragraph{1. Principais limitações do sistema original.} (i) A grelha de entrada pequena e com 50\,\% de área livre consome 94\,\% da pressão disponível, fazendo o ventilador operar numa região de baixa pressão. (ii) A distribuição do escoamento é ``cega'' à carga térmica: o canal 5, com 40~W, recebe a mesma vazão que canais de 20~W, ficando com $\Delta T$ duas vezes maior. (iii) A fonte é muito obstruída (grelhas de 35\,\% e dez obstáculos), recebendo pouca vazão por unidade de área. (iv) O ventilador já opera a 87\,\% da sua vazão livre, de modo que reduções de resistência trazem ganhos de vazão limitados.
+
+\paragraph{2. Por que a vazão nominal do ventilador não basta?} A vazão nominal (catálogo) corresponde a uma condição — em geral, descarga livre, sem resistência. A vazão real é a interseção entre a curva do ventilador e a curva do sistema, que depende de todas as resistências. Além disso, mesmo conhecida a vazão total, a capacidade de resfriamento de cada componente depende de como ela se divide entre os caminhos paralelos. Aqui, a vazão livre é 9,0~g/s, mas o sistema opera a 7,87~g/s, e o canal crítico recebe apenas 1,38~g/s.
+
+\paragraph{3. Reduzir a resistência global $\times$ melhorar a distribuição interna.} Reduzir a resistência em série (entrada) aumenta a vazão total e beneficia proporcionalmente todos os caminhos, sem mudar a partição. Alterar a resistência de um ramo em paralelo, por outro lado, muda pouco a vazão total e redistribui o ar entre os ramos: beneficia o ramo modificado em detrimento dos demais. Melhorar a distribuição significa ajustar as resistências relativas para que a vazão de cada caminho seja proporcional à sua carga — no limite ideal, todos os caminhos teriam a mesma elevação de temperatura (aqui, $\Delta T = 18{,}3$~K, ou seja, 43,3~°C em todos), o que reduziria $T_{max}$ em mais de 10~K sem trocar o ventilador.
+
+\paragraph{4. As temperaturas do ar são suficientes?} Não. Os limites admissíveis referem-se às temperaturas de junção ou de encapsulamento dos componentes, que superam a do ar local pela resistência térmica convectiva e de condução: $T_{comp} = T_{ar,local} + \dot Q_{comp}(R_{conv}+R_{jc})$. Seriam necessários: a distribuição espacial das potências nas placas (componentes individuais, não médias por face); coeficientes de convecção locais (que, aqui, são de escoamento em desenvolvimento e dependem da posição); resistências térmicas junção-encapsulamento e encapsulamento-placa; condutividade da placa (espalhamento); a temperatura local do ar ao longo do canal (não apenas a de saída — o componente mais crítico tende a estar a jusante); efeitos de radiação; e os limites de temperatura especificados pelos fabricantes.
+
+\paragraph{5. Limitações do modelo e aprimoramentos.}
+\begin{itemize}
+\item \emph{Escoamento em desenvolvimento:} usar correlações de fator de atrito aparente (ex.: Shah \& London) em vez de $f\mathrm{Re}$ desenvolvido.
+\item \emph{Coeficientes de perda constantes:} $\zeta$, $C_c$ e a correlação de Collar foram obtidos em números de Reynolds maiores; nos obstáculos ($V_l\approx0{,}19$~m/s) o regime é de baixo Re, em que os coeficientes de perda crescem. Seriam necessárias correlações dependentes de Re ou ensaios.
+\item \emph{Plenums ideais:} admitiu-se pressão uniforme a montante e a jusante. Na realidade, a entrada localizada (200×25~mm) e o ventilador circular em um canto geram distribuição não uniforme de pressão, que pode privilegiar canais próximos ao ventilador e invalidar a igualdade das vazões nos canais.
+\item \emph{Propriedades constantes e empuxo:} com $\Delta T$ de até 29~K, $\rho$ varia cerca de 10\,\%; um modelo iterativo com propriedades avaliadas à temperatura média de cada ramo é simples de incorporar.
+\item \emph{Curva do ventilador:} digitalizada manualmente e interpolada linearmente; uma curva ajustada (polinômio monotônico) eliminaria os joelhos artificiais.
+\item \emph{Transferência de calor:} incluir resistências convectivas nas placas, condução entre canais através das placas, perdas pelas paredes e recirculação de ar quente.
+\item \emph{Validação:} comparação com CFD (por exemplo, um modelo 3D do gabinete) ou medições de vazão e temperatura.
+\end{itemize}
+
+\paragraph{6. Modificações de projeto recomendadas.}
+\begin{enumerate}
+\item \textbf{Aumentar a área livre da entrada para 70--75\,\%} (alternativa A) e, se possível, sua \textbf{área geométrica} (ex.: estender a grelha a uma parte maior da face frontal): é a medida de maior retorno, pois atua sobre a resistência dominante.
+\item \textbf{Redistribuir o escoamento em favor do canal 5}, por exemplo aumentando o espaçamento do canal 5 (reduzindo os dos canais 1--4), restringindo seletivamente a entrada dos canais 1--4, ou reposicionando a placa de 30~W num local que receba mais ar. O objetivo é igualar $\dot Q_i/\mdot_i$ entre os caminhos.
+\item \textbf{Não abrir a fonte isoladamente} (alternativas B, C e D): a fonte não é o caminho crítico, e abri-la rouba ar dos canais. Só faria sentido se combinada com uma restrição equivalente na fonte ou com aumento da vazão dos canais.
+\item Se as margens ainda forem insuficientes, considerar um \textbf{ventilador com maior pressão disponível} ou dois ventiladores, e reavaliar com o mesmo modelo.
+\end{enumerate}
+
+\paragraph{Conclusão geral.} O modelo de rede de resistências, embora de primeira ordem, captura os mecanismos essenciais: o ponto de operação resulta do equilíbrio ventilador--sistema, a perda de pressão é dominada pela entrada, e a temperatura do componente crítico depende da distribuição interna do escoamento, não apenas da vazão total. A principal lição de projeto é que reduzir resistências indiscriminadamente pode piorar o componente mais quente; as modificações devem ser avaliadas pelo pior caminho.
+
+%=====================================================================
+\section*{Referências}
+\addcontentsline{toc}{section}{Referências}
+\begin{itemize}
+\item[] ELLISON, G. N. Fan cooled enclosure analysis using a first order method. \emph{Electronics Cooling}, 1995.
+\item[] KOIZUMI, K. et al. Effect of shape parameters on flow resistance of perforated plates and the flow resistance characteristic for design of natural air cooled electronic equipment. \emph{Journal of Environment and Engineering}, v.~4, n.~3, p.~502--511, 2009.
+\item[] SHAH, R. K.; LONDON, A. L. \emph{Laminar Flow Forced Convection in Ducts}. New York: Academic Press, 1978.
+\item[] IDELCHIK, I. E. \emph{Handbook of Hydraulic Resistance}. 3.~ed. New York: Begell House, 1996.
+\item[] INCROPERA, F. P. et al. \emph{Fundamentos de Transferência de Calor e de Massa}. 7.~ed. Rio de Janeiro: LTC, 2014.
+\end{itemize}
+
+\appendix
+\section{Arquivos computacionais}
+O código está organizado em \texttt{python/} (modelo e scripts das Partes II--IV) e \texttt{matlab/} (implementação equivalente). A curva do ventilador digitalizada está em \texttt{dados/curva\_ventilador.csv}. Para reproduzir: \texttt{python python/main.py} ou, no MATLAB, \texttt{run matlab/main.m}. Figuras e tabelas são gravadas em \texttt{resultados/}.
+
+\end{document}

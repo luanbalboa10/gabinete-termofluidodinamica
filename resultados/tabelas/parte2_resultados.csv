@@ -1,0 +1,34 @@
+grandeza,valor,unidade
+Vazão mássica total,7.86548,g/s
+Vazão volumétrica total,6.99776,L/s
+Elevação de pressão do ventilador,3.50355,Pa
+Vazão mássica por canal,1.37607,g/s
+Vazão mássica na fonte,0.985111,g/s
+Velocidade superficial na entrada (Vg),1.39955,m/s
+Velocidade nas perfurações da entrada (Vl),2.7991,m/s
+Velocidade média no canal,0.391765,m/s
+Velocidade de face na fonte,0.0934862,m/s
+Velocidade na área livre dos obstáculos,0.186972,m/s
+Perda na entrada do gabinete,3.30245,Pa
+Perda no canal - atrito,0.0398085,Pa
+Perda no canal - singular,0.161298,Pa
+Perda na fonte - grelha de entrada,0.0390931,Pa
+Perda na fonte - 10 obstáculos,0.12292,Pa
+Perda na fonte - grelha de saída,0.0390931,Pa
+Perda nos ramos em paralelo,0.201106,Pa
+Diâmetro hidráulico do canal,41.6667,mm
+Produto fRe,76.2862,-
+Número de Reynolds do canal,991.765,-
+Comprimento de entrada hidrodinâmica,2.06618,m
+Temperatura de saída - canal 1,39.4618,°C
+Temperatura de saída - canal 2,39.4618,°C
+Temperatura de saída - canal 3,39.4618,°C
+Temperatura de saída - canal 4,39.4618,°C
+Temperatura de saída - canal 5,53.9236,°C
+Temperatura de saída - fonte,50.2516,°C
+Temperatura de descarga,43.3433,°C
+Verificação: erro_massa_kg_s,0,
+Verificação: erro_energia_W,8.52651e-14,
+Verificação: fechamento_pressao_Pa,1.28786e-13,
+Verificação: residuo_canal_Pa,5.55112e-17,
+Verificação: residuo_fonte_Pa,0,

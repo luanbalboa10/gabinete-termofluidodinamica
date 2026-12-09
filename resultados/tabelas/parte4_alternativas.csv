@@ -1,0 +1,6 @@
+alternativa,descricao,m_total_g_s,dp_vent_Pa,m_canal_g_s,m_fonte_g_s,frac_fonte_pct,T_canal5_C,T_fonte_C,T_descarga_C,T_max_C,caminho_T_max
+Original,Configuração original,7.865,3.504,1.3761,0.9851,12.52,53.92,50.25,43.34,53.92,Canal 5
+A,Entrada 50% -> 75%,8.626,1.121,1.5109,1.0720,12.43,51.34,48.20,41.73,51.34,Canal 5
+B,Grelhas da fonte 35% -> 70%,7.868,3.496,1.3367,1.1848,15.06,54.78,46.00,43.34,54.78,Canal 5
+C,Obstáculos 50% -> 75%,7.869,3.493,1.3238,1.2502,15.89,55.07,44.90,43.34,55.07,Canal 5
+D,A + B + C,8.641,1.076,1.3333,1.9748,22.85,54.85,37.60,41.70,54.85,Canal 5
