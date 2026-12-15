@@ -29,7 +29,9 @@
 Desenvolve-se um modelo de primeira ordem (rede de resistências aerodinâmicas acoplada a balanços de energia) para um gabinete eletrônico com cinco canais entre placas de circuito impresso e uma fonte de alimentação em paralelo, ventilado por um ventilador em sucção. Na configuração original, o ponto de operação é $\mdot = 7{,}87$~g/s e $\Delta p = 3{,}50$~Pa; a grelha de entrada responde por 94\,\% da perda de pressão total e o canal 5 (40~W) apresenta a maior temperatura de saída do ar, 53,9~°C. A análise paramétrica mostra que a vazão cresce de forma fortemente sublinear com a área livre da entrada, aproximando-se assintoticamente da vazão livre do ventilador (9,0~g/s). Entre as alternativas de projeto, apenas o aumento da área livre da entrada (A) reduz a temperatura máxima; as modificações na fonte (B, C e D) desviam ar dos canais e \emph{elevam} a temperatura do canal 5, embora resfriem a fonte. O modelo foi implementado em Python e em MATLAB, com resultados idênticos e verificação de conservação de massa, energia e fechamento de pressão.
 \end{abstract}
 
+\enlargethispage{2\baselineskip}
 \tableofcontents
+\clearpage
 
 %=====================================================================
 \section{Introdução e objetivos}
@@ -174,7 +176,9 @@ A Figura~\ref{fig:op} mostra as curvas do ventilador e do sistema. O ponto de op
 \]
 O ventilador opera a 87\,\% de sua vazão livre (9,0~g/s), na região de baixa pressão e grande inclinação da curva. Uma incerteza de $\pm0{,}3$~Pa na digitalização da curva altera a vazão em apenas $\pm0{,}08$~g/s ($\pm1\,\%$), pois a curva do ventilador é muito inclinada nessa região.
 
-\begin{figure}[H]
+\paragraph{Comparação com a curva de sistema de Ellison (1995).}\label{par:ellison} A Figura~2 do enunciado traz, em tracejado, a curva de perda do sistema obtida por Ellison para este mesmo gabinete. Pela leitura aproximada do gráfico, ela vale cerca de 5~Pa a 6~g/s e 13~Pa a 10~g/s, e cruza a curva do ventilador perto de 6,9~g/s e 6~Pa. O presente modelo fornece 2,0~Pa e 5,7~Pa nessas mesmas vazões, ou seja, uma resistência global cerca de 2,4 vezes menor, e um ponto de operação 14\,\% acima (7,87~g/s a 3,5~Pa). A diferença não é erro de implementação: as verificações de fechamento são satisfeitas e as versões em Python e MATLAB coincidem. Ela decorre das correlações adotadas. Como a entrada concentra 94\,\% da perda, o resultado é governado quase inteiramente pela correlação de Collar com $C=1{,}5$, e a resistência de grelhas perfuradas varia bastante entre as correlações da literatura, conforme a espessura da chapa, o formato dos furos e o número de Reynolds. Contribuem também, em menor grau, o atrito subestimado nos canais (escoamento em desenvolvimento) e os coeficientes de perda de alto Reynolds aplicados a velocidades baixas. Se a curva de Ellison estiver mais próxima da realidade, a vazão seria $\approx 6{,}9$~g/s e, como a partição entre os ramos praticamente não muda (a entrada domina), todas as elevações de temperatura cresceriam cerca de 14\,\%: o canal 5 sairia a $\approx 58$~°C e a descarga a $\approx 46$~°C. As conclusões qualitativas (restrição dominante, caminho crítico, efeito das alternativas) não mudam, mas as temperaturas absolutas deste modelo devem ser lidas como estimativas otimistas.
+
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=0.72\textwidth]{p2_ponto_operacao.png}
 \caption{Curvas características do ventilador e do sistema; ponto de operação da configuração original.}
@@ -236,7 +240,7 @@ Fonte & Grelha de entrada & 0,039 & 1,1 \\
 
 A Figura~\ref{fig:perdas} representa os dois caminhos série possíveis (ambiente $\to$ entrada $\to$ canal $\to$ ventilador e ambiente $\to$ entrada $\to$ fonte $\to$ ventilador). Ambos acumulam a mesma perda total, pois compartilham a entrada e os ramos em paralelo têm o mesmo $\Delta p$; somar as perdas de ramos paralelos seria um erro.
 
-\begin{figure}[H]
+\begin{figure}[!htb]
 \centering
 \includegraphics[width=0.82\textwidth]{p2_participacao_perdas.png}\\[2pt]
 \includegraphics[width=0.82\textwidth]{p2_perdas_ramos_paralelo.png}
@@ -383,7 +387,7 @@ A alternativa D, apesar de ter a maior vazão total (8,64~g/s) e a menor tempera
 \item \emph{Propriedades constantes e empuxo:} com $\Delta T$ de até 29~K, $\rho$ varia cerca de 10\,\%; um modelo iterativo com propriedades avaliadas à temperatura média de cada ramo é simples de incorporar.
 \item \emph{Curva do ventilador:} digitalizada manualmente e interpolada linearmente; uma curva ajustada (polinômio monotônico) eliminaria os joelhos artificiais.
 \item \emph{Transferência de calor:} incluir resistências convectivas nas placas, condução entre canais através das placas, perdas pelas paredes e recirculação de ar quente.
-\item \emph{Validação:} comparação com CFD (por exemplo, um modelo 3D do gabinete) ou medições de vazão e temperatura.
+\item \emph{Validação:} a comparação com a curva de sistema de Ellison (Seção~\ref{par:ellison}) sugere que o modelo subestima a resistência global em cerca de 2,4 vezes, sobretudo pela correlação da grelha de entrada. Recomenda-se calibrar o coeficiente $C$ da grelha com ensaios de perda de carga e comparar com CFD (por exemplo, um modelo 3D do gabinete) ou com medições de vazão e temperatura.
 \end{itemize}
 
 \paragraph{6. Modificações de projeto recomendadas.}

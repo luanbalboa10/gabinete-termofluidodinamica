@@ -26,11 +26,17 @@ Todas as grandezas em unidades SI (m, kg, s, Pa, W, K/°C).
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass, field, replace
 from typing import Dict, List, Tuple
 
 import numpy as np
 from scipy.optimize import brentq
+
+# Consoles do Windows (cp1252) não imprimem símbolos como "ṁ" e "Δ": força UTF-8.
+for _fluxo in (sys.stdout, sys.stderr):
+    if hasattr(_fluxo, "reconfigure"):
+        _fluxo.reconfigure(encoding="utf-8")
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)

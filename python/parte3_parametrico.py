@@ -106,18 +106,17 @@ def main():
     mm = np.linspace(0, 0.010, 201)
     fig, ax = plt.subplots(figsize=(6.6, 4.4))
     ax.plot(mv * 1e3, dpfan, color=TEXTO, lw=2.2, label="Ventilador")
-    desloc = {0.30: (10, 6), 0.50: (10, 6), 0.75: (-95, 34), 0.90: (-95, 14)}
+    # Os pontos de operação ficam muito próximos entre si: seus valores vão na legenda
+    # (anotações sobre o gráfico se sobrepunham).
     for s, c in zip((0.30, 0.50, 0.75, 0.90), (AZUL, LARANJA, AQUA, AMARELO)):
         p = replace(base, sigma_entrada=s)
         r = resolver(p)
-        ax.plot(mm * 1e3, dp_sistema(mm, p), color=c, label=f"Sistema, σ = {s:.0%}")
+        ax.plot(mm * 1e3, dp_sistema(mm, p), color=c,
+                label=f"Sistema, σ = {s:.0%}  →  {r.m*1e3:.2f} g/s; {r.dp_vent:.2f} Pa")
         ax.plot(r.m * 1e3, r.dp_vent, "o", color=c, mec="white", mew=2, ms=9, zorder=5)
-        ax.annotate(f"σ={s:.0%}: {r.m*1e3:.2f} g/s; {r.dp_vent:.2f} Pa", (r.m * 1e3, r.dp_vent),
-                    xytext=desloc[s], textcoords="offset points", fontsize=8.5, color=TEXTO,
-                    arrowprops=dict(arrowstyle="-", color=TEXTO2, lw=0.8))
-    ax.set(xlabel="Vazão mássica [g/s]", ylabel="Pressão [Pa]", xlim=(0, 10), ylim=(0, 22.5),
+    ax.set(xlabel="Vazão mássica [g/s]", ylabel="Pressão [Pa]", xlim=(0, 10), ylim=(0, 32),
            title="Ventilador e curvas do sistema para diferentes áreas livres")
-    ax.legend()
+    ax.legend(title="Pontos de operação (●)", title_fontsize=9, fontsize=9, loc="upper center")
     salvar(fig, "p3_curvas_sistema.png")
 
     # Ganho marginal: d(ṁ)/dσ e d(T5)/dσ por ponto percentual
