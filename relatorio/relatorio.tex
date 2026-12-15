@@ -13,13 +13,17 @@
 \usetikzlibrary{positioning,arrows.meta}
 \usepackage[hidelinks]{hyperref}
 \usepackage{xcolor}
+\usepackage{etoolbox}
+% Sumário mais compacto (cabe na primeira página)
+\makeatletter\patchcmd{\l@section}{1.0em}{0.45em}{}{}\makeatother
 
 \graphicspath{{../resultados/figuras/}}
 \newcommand{\mdot}{\dot{m}}
 
 \title{\textbf{Termofluidodinâmica II --- Trabalho 1}\\[4pt]
 \large Análise térmica e aerodinâmica de um gabinete eletrônico com ventilação forçada}
-\author{Luan Guio Cotini --- N\textsuperscript{o} USP: 14681070}
+\author{Luan Guio Cotini --- N\textsuperscript{o} USP: 14681070\\[4pt]
+\small Código e resultados: \url{https://github.com/luanbalboa10/gabinete-termofluidodinamica}}
 \date{Dezembro de 2026}
 
 \begin{document}
@@ -413,6 +417,6 @@ A alternativa D, apesar de ter a maior vazão total (8,64~g/s) e a menor tempera
 
 \appendix
 \section{Arquivos computacionais}
-O código está organizado em \texttt{python/} (modelo e scripts das Partes II--IV) e \texttt{matlab/} (implementação equivalente). A curva do ventilador digitalizada está em \texttt{dados/curva\_ventilador.csv}. Para reproduzir: \texttt{python python/main.py} ou, no MATLAB, \texttt{run matlab/main.m}. Figuras e tabelas são gravadas em \texttt{resultados/}.
+O código-fonte completo, as figuras e as tabelas estão disponíveis no repositório \url{https://github.com/luanbalboa10/gabinete-termofluidodinamica}. O código está organizado em \texttt{python/} (modelo e scripts das Partes II--IV) e \texttt{matlab/} (implementação equivalente). A curva do ventilador digitalizada está em \texttt{dados/curva\_ventilador.csv}. Para reproduzir: \texttt{python python/main.py} ou, no MATLAB, \texttt{run matlab/main.m}. Figuras e tabelas são gravadas em \texttt{resultados/}.
 
 \end{document}
