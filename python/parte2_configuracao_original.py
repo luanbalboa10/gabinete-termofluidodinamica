@@ -1,4 +1,13 @@
-"""Parte II — Análise da configuração original."""
+"""Parte II — Análise da configuração original.
+
+Resolve o gabinete com os dados do enunciado e produz:
+  * resultados/tabelas/parte2_resultados.csv: ponto de operação, vazões,
+    velocidades, perdas, Re, L_h, temperaturas e verificações;
+  * p2_ponto_operacao.png: curvas do ventilador e do sistema;
+  * p2_participacao_perdas.png e p2_perdas_ramos_paralelo.png: participação
+    dos elementos na perda total;
+  * p2_vazoes_temperaturas.png: vazão e temperatura de saída por caminho.
+"""
 import csv
 import os
 
@@ -16,6 +25,8 @@ def main():
     print(resumo(r))
 
     # ---------------- Tabela de resultados ---------------- #
+    # Cada linha: (grandeza, valor, unidade). Vazões são convertidas para g/s e
+    # as velocidades são dadas tanto na área geométrica quanto na área livre.
     linhas = [
         ("Vazão mássica total", r.m * 1e3, "g/s"),
         ("Vazão volumétrica total", r.m / p.rho * 1e3, "L/s"),
@@ -51,6 +62,8 @@ def main():
     print("  tabela salva: resultados/tabelas/parte2_resultados.csv")
 
     # ---------------- Fig. 1: curvas do ventilador e do sistema ---------------- #
+    # A curva do sistema é calculada ponto a ponto com dp_sistema; o ponto de
+    # operação (r.m, r.dp_vent) é a interseção já obtida por resolver().
     mv, dpv = carregar_ventilador()
     m = np.linspace(0, 0.010, 201)
     fig, ax = plt.subplots(figsize=(6.4, 4.2))
@@ -68,6 +81,8 @@ def main():
     # ---------------- Fig. 2: participação dos elementos ---------------- #
     # Cada caminho (série) vai do ambiente ao ventilador; os dois caminhos em
     # paralelo compartilham a perda da entrada e somam o mesmo Δp total.
+    # Por isso as barras são empilhadas POR CAMINHO: somar as perdas dos ramos
+    # em paralelo entre si seria fisicamente errado.
     fig, ax = plt.subplots(figsize=(7.2, 2.9))
     caminhos = {
         "Caminho\npelos canais": [("Entrada do gabinete", r.dp_ent, COR["entrada"]),
@@ -99,7 +114,8 @@ def main():
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28), ncol=3, fontsize=8.5)
     salvar(fig, "p2_participacao_perdas.png")
 
-    # Detalhe só dos ramos em paralelo (escala ampliada)
+    # Detalhe só dos ramos em paralelo (escala ampliada): a entrada (94 %) não
+    # aparece, para que atrito, perdas singulares, grelhas e obstáculos sejam visíveis.
     fig, ax = plt.subplots(figsize=(7.2, 2.4))
     for y, (nome, elems) in enumerate(caminhos.items()):
         x0 = 0.0
@@ -116,6 +132,8 @@ def main():
     salvar(fig, "p2_perdas_ramos_paralelo.png")
 
     # ---------------- Fig. 3: vazões e temperaturas por caminho ---------------- #
+    # As barras de temperatura partem de T_amb, de modo que a altura de cada
+    # barra é a elevação de temperatura ΔT = Q/(ṁ cp) do caminho.
     nomes = [f"Canal {i+1}" for i in range(p.n_canais)] + ["Fonte"]
     vaz = [r.m_canal * 1e3] * p.n_canais + [r.m_fonte * 1e3]
     temps = r.T_canais + [r.T_fonte]

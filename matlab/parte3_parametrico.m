@@ -1,4 +1,9 @@
 %% PARTE III — Influência da fração de área livre da entrada (30% a 90%)
+% Varre sigma_entrada de 0,30 a 0,90 (passo 0,01) mantendo a área geométrica
+% da grelha e todos os outros parâmetros. Para cada valor o gabinete é
+% resolvido por completo (novo ponto de operação).
+% Caminhos: as funções do modelo ficam em funcoes/; os resultados vão para
+% ../resultados/matlab/. O script também roda sozinho, sem o main.m.
 aqui = fileparts(mfilename('fullpath'));
 addpath(fullfile(aqui, 'funcoes'));
 saida = fullfile(fileparts(aqui), 'resultados', 'matlab');
@@ -9,20 +14,21 @@ base = parametros_padrao();
 g = geometria(base);
 sig = 0.30:0.01:0.90;
 N = numel(sig);
-[K, R, m, dpv, dpe, mc, mf, Tc14, Tc5, Tf, Td] = deal(zeros(1, N));
+[K, R, m, dpv, dpe, mc, mf, Tc14, Tc5, Tf, Td] = deal(zeros(1, N));   % pré-alocação
 for i = 1:N
-    p = base; p.sigma_entrada = sig(i);
+    p = base; p.sigma_entrada = sig(i);   % só a fração livre da entrada muda
     r = resolver_gabinete(p);
     K(i) = K_collar(sig(i), p.C_collar);
-    R(i) = K(i) / (2 * p.rho * g.A_entrada^2);
+    R(i) = K(i) / (2 * p.rho * g.A_entrada^2);   % resistência: dp_ent = R*m^2 [Pa/(kg/s)^2]
     m(i) = r.m; dpv(i) = r.dp_vent; dpe(i) = r.dp_ent;
     mc(i) = r.m_canal; mf(i) = r.m_fonte;
     Tc14(i) = r.T_canais(1); Tc5(i) = r.T_canais(end); Tf(i) = r.T_fonte; Td(i) = r.T_descarga;
 end
 fprintf('\n=== PARTE III — ÁREA LIVRE DA ENTRADA ===\n');
 fprintf('%6s %8s %9s %9s %9s %9s %8s %8s %8s\n', 'sigma', 'K', 'm[g/s]', 'dp[Pa]', 'mc[g/s]', 'mf[g/s]', 'T5[C]', 'Tf[C]', 'Td[C]');
+% Tabela resumida no console (a completa vai para o CSV)
 for s = [0.30 0.40 0.50 0.60 0.75 0.90]
-    i = find(abs(sig - s) < 1e-9);
+    i = find(abs(sig - s) < 1e-9);   % comparação com tolerância (ponto flutuante)
     fprintf('%6.2f %8.3f %9.3f %9.3f %9.4f %9.4f %8.2f %8.2f %8.2f\n', s, K(i), m(i)*1e3, dpv(i), mc(i)*1e3, mf(i)*1e3, Tc5(i), Tf(i), Td(i));
 end
 writetable(table(sig', K', R', m'*1e3, dpv', dpe', mc'*1e3, mf'*1e3, Tc14', Tc5', Tf', Td', ...
@@ -46,6 +52,7 @@ xlabel('\sigma_{entrada} [%]'); ylabel('Vazão [g/s]'); title('Vazões nos ramos
 nexttile; plot(x, Tc5, x, Tf, x, Td, '--', x, Tc14, 'LineWidth', 2); grid on
 xlabel('\sigma_{entrada} [%]'); ylabel('T [°C]'); title('Temperaturas de saída');
 legend('Canal 5', 'Fonte', 'Descarga', 'Canais 1-4');
+% Último painel: curva do ventilador e curvas do sistema para 30/50/75/90 %
 nexttile; hold on; grid on
 dados = carregar_ventilador(base.arq_ventilador);
 plot(dados(:,1)*1e3, dados(:,2), 'k-', 'LineWidth', 2);

@@ -1,4 +1,9 @@
-"""Parte IV — Avaliação das alternativas de projeto A, B, C e D."""
+"""Parte IV — Avaliação das alternativas de projeto A, B, C e D.
+
+Cada alternativa é a configuração original com alguns parâmetros trocados
+(A, B e C individualmente; D reúne as três). Gera a tabela comparativa
+parte4_alternativas.csv e a figura p4_alternativas.png.
+"""
 import csv
 import os
 from dataclasses import replace
@@ -9,6 +14,9 @@ from estilo import COR, DIR_TAB, TEXTO, plt, salvar
 from modelo_gabinete import Parametros, resolver
 
 BASE = Parametros()
+# Nenhuma equação muda entre as alternativas: só os parâmetros das aberturas.
+#   A: grelha de entrada do gabinete (elemento em SÉRIE, afeta a vazão total);
+#   B e C: grelhas e obstáculos da fonte (um dos ramos em PARALELO, afetam a divisão).
 ALTERNATIVAS = {
     "Original": BASE,
     "A": replace(BASE, sigma_entrada=0.75),
@@ -27,6 +35,8 @@ DESCR = {
 
 def main():
     res = {k: resolver(p) for k, p in ALTERNATIVAS.items()}
+    # Colunas pedidas: ponto de operação, vazões, T do canal de maior dissipação
+    # (canal 5), da fonte e da descarga, e a maior T entre os seis caminhos.
     cab = ["alternativa", "descricao", "m_total_g_s", "dp_vent_Pa", "m_canal_g_s", "m_fonte_g_s",
            "frac_fonte_pct", "T_canal5_C", "T_fonte_C", "T_descarga_C", "T_max_C", "caminho_T_max"]
     with open(os.path.join(DIR_TAB, "parte4_alternativas.csv"), "w", newline="", encoding="utf-8") as f:
@@ -46,7 +56,9 @@ def main():
               f"{r.T_max:10.2f}  {r.caminho_T_max}")
     print("  tabela salva: resultados/tabelas/parte4_alternativas.csv")
 
-    # Gráfico comparativo: elevação de temperatura (T - T_amb) por caminho
+    # Gráfico comparativo: temperaturas por caminho (barras a partir de T_amb)
+    # ao lado da vazão total, para mostrar que mais vazão total não implica
+    # temperatura máxima menor (alternativa D).
     nomes = list(res)
     x = np.arange(len(nomes))
     larg = 0.2

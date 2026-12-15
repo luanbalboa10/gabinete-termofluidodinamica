@@ -1,4 +1,10 @@
-"""Parte III — Influência da fração de área livre da entrada (30% a 90%)."""
+"""Parte III — Influência da fração de área livre da entrada (30% a 90%).
+
+Varre σ_entrada de 0,30 a 0,90 em passos de 0,01, mantendo a área geométrica
+da grelha e todos os outros parâmetros. Para cada σ o gabinete é resolvido por
+completo (novo ponto de operação). Gera a tabela parte3_parametrico.csv e as
+figuras p3_*.png pedidas no enunciado, além do ganho marginal (discussão c).
+"""
 import csv
 import os
 from dataclasses import replace
@@ -11,11 +17,16 @@ from modelo_gabinete import (K_collar, Parametros, carregar_ventilador, dp_siste
 
 def main():
     base = Parametros()
+    # np.round evita valores como 0.30000000000000004 nas comparações e na tabela
     sigmas = np.round(np.arange(0.30, 0.9001, 0.01), 4)
+    # Só sigma_entrada muda; `replace` cria uma cópia dos parâmetros originais
     res = [resolver(replace(base, sigma_entrada=s)) for s in sigmas]
 
+    # Resistência da entrada em duas formas: o coeficiente adimensional K e a
+    # resistência dimensional R, que dá Δp_ent = R ṁ² diretamente.
     K = np.array([K_collar(s, base.C_collar) for s in sigmas])
     R = K / (2 * base.rho * base.A_entrada ** 2)          # Δp_ent = R ṁ²  [Pa/(kg/s)²]
+    # Extrai de cada resultado as grandezas a serem plotadas em função de σ
     m = np.array([r.m for r in res])
     dpv = np.array([r.dp_vent for r in res])
     dpe = np.array([r.dp_ent for r in res])
@@ -42,6 +53,7 @@ def main():
         i = int(np.argmin(abs(sigmas - s)))
         print(f"{s:5.2f} {K[i]:7.3f} {m[i]*1e3:8.3f} {dpv[i]:8.3f} {mc[i]*1e3:9.4f} {mf[i]*1e3:9.4f} "
               f"{Tc5[i]:8.2f} {Tf[i]:8.2f} {Td[i]:8.2f}")
+    # Razões de vazão usadas na discussão (a): proporcionalidade área livre × vazão
     i30, i90 = 0, len(sigmas) - 1
     print(f"  σ triplica (0,30->0,90): ṁ aumenta {m[i90]/m[i30]:.2f}x ; "
           f"(0,50->0,90): {m[i90]/m[np.argmin(abs(sigmas-0.5))]:.2f}x")
@@ -63,7 +75,8 @@ def main():
     fig.tight_layout()
     salvar(fig, "p3_resistencia_entrada.png")
 
-    # Vazão total e Δp do ventilador
+    # Vazão total e Δp do ventilador. A vazão tende assintoticamente à vazão
+    # livre (9,0 g/s); o Δp é separado nas parcelas da entrada e dos ramos.
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(9, 3.4))
     a1.plot(x, m * 1e3, color=AZUL)
     a1.axhline(9.0, color=TEXTO2, ls="--", lw=1.2)
@@ -101,7 +114,8 @@ def main():
     ax.legend()
     salvar(fig, "p3_temperaturas.png")
 
-    # Curva do ventilador + sistemas para 30/50/75/90 %
+    # Curva do ventilador + sistemas para 30/50/75/90 % (pedido explícito do
+    # enunciado): mostra o ponto de operação descendo pela curva do ventilador.
     mv, dpfan = carregar_ventilador()
     mm = np.linspace(0, 0.010, 201)
     fig, ax = plt.subplots(figsize=(6.6, 4.4))
@@ -119,7 +133,8 @@ def main():
     ax.legend(title="Pontos de operação (●)", title_fontsize=9, fontsize=9, loc="upper center")
     salvar(fig, "p3_curvas_sistema.png")
 
-    # Ganho marginal: d(ṁ)/dσ e d(T5)/dσ por ponto percentual
+    # Ganho marginal: d(ṁ)/dσ e d(T)/dσ por ponto percentual, por diferenças
+    # finitas (np.gradient). Identifica a região de ganhos térmicos reduzidos.
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(9, 3.4))
     a1.plot(x, np.gradient(m * 1e3, x), color=AZUL)
     a1.set(xlabel="Fração de área livre da entrada [%]", ylabel="dṁ/dσ [g/s por p.p.]",

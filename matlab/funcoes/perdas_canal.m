@@ -1,5 +1,10 @@
 function d = perdas_canal(mc, p)
-%PERDAS_CANAL Perdas em um canal: atrito (fL/Dh) e singular (zeta).
+%PERDAS_CANAL Perdas de pressão [Pa] em UM canal com vazão mc [kg/s].
+%   dp_c = (f*L/Dh + zeta)*rho*V^2/2, separada em
+%     d.atrito   - parcela distribuída, f = fRe/Re (laminar desenvolvido);
+%     d.singular - parcela localizada (zeta = 1,87);
+%     d.total    - soma das duas.
+%   V é a velocidade média no canal e Re é baseado no diâmetro hidráulico.
 g = geometria(p);
 V = mc / (p.rho * g.A_canal);
 Re = p.rho * V * g.Dh_canal / p.mu;

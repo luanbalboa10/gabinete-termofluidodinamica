@@ -48,7 +48,13 @@ ARQ_VENTILADOR = os.path.join(RAIZ, "dados", "curva_ventilador.csv")
 # --------------------------------------------------------------------------- #
 @dataclass
 class Parametros:
-    """Todos os dados do problema. Altere aqui (ou via `replace`) sem mexer nas equações."""
+    """Todos os dados do problema, em unidades SI.
+
+    As equações do modelo só leem os valores desta classe. Para estudar outra
+    configuração basta criar uma cópia com campos alterados, por exemplo:
+        p = replace(Parametros(), sigma_entrada=0.75)
+    É assim que as Partes III e IV são feitas.
+    """
 
     # Propriedades do ar
     rho: float = 1.124            # massa específica [kg/m³]
@@ -65,26 +71,29 @@ class Parametros:
     s_canal: float = 0.025        # espaçamento entre placas [m]
     H_canal: float = 0.125        # altura [m]
     L_canal: float = 0.250        # comprimento na direção do escoamento [m]
-    zeta_canal: float = 1.87      # coeficiente de perdas singulares (entrada+saída)
+    zeta_canal: float = 1.87      # perdas singulares do canal (contração na entrada + expansão na saída)
 
     # Entrada perfurada do gabinete
-    larg_entrada: float = 0.200   # [m]
-    alt_entrada: float = 0.025    # [m]
-    sigma_entrada: float = 0.50   # fração de área livre
+    larg_entrada: float = 0.200   # largura da região perfurada [m]
+    alt_entrada: float = 0.025    # altura da região perfurada [m]
+    sigma_entrada: float = 0.50   # fração de área livre σ = A_livre / A_geométrica [-]
 
     # Fonte de alimentação
-    larg_fonte: float = 0.075     # [m]
-    H_fonte: float = 0.125        # [m]
-    sigma_fonte_ent: float = 0.35
-    sigma_fonte_sai: float = 0.35
-    n_obst: int = 10
-    sigma_obst: float = 0.50
-    Cc: float = 0.62              # coeficiente de contração
+    larg_fonte: float = 0.075     # largura da passagem [m]
+    H_fonte: float = 0.125        # altura da passagem [m]; a seção é também a área das grelhas
+    sigma_fonte_ent: float = 0.35 # fração livre da grelha de entrada da fonte [-]
+    sigma_fonte_sai: float = 0.35 # fração livre da grelha de saída da fonte [-]
+    n_obst: int = 10              # número de obstáculos internos (perdas somadas)
+    sigma_obst: float = 0.50      # fração livre de cada obstáculo [-]
+    Cc: float = 0.62              # coeficiente de contração da veia contraída
 
     # Correlação de Collar (Koizumi et al., 2009)
     C_collar: float = 1.5
 
-    # Cargas térmicas transferidas ao ar [W]
+    # Cargas térmicas transferidas ao ar [W] (tabela do enunciado). Canais 1 a 4
+    # recebem 10 W de cada placa vizinha; o canal 5 recebe 10 W da placa 4 e os
+    # 30 W da placa 5, cuja face externa é adiabática. O número de canais é
+    # deduzido do tamanho desta tupla.
     Q_canais: Tuple[float, ...] = (20.0, 20.0, 20.0, 20.0, 40.0)
     Q_fonte: float = 25.0
 
@@ -92,6 +101,8 @@ class Parametros:
     arq_ventilador: str = ARQ_VENTILADOR
 
     # ---- grandezas derivadas -------------------------------------------- #
+    # São propriedades (calculadas na hora) para que fiquem sempre coerentes
+    # com os campos acima quando estes forem alterados.
     @property
     def n_canais(self) -> int:
         return len(self.Q_canais)
@@ -102,10 +113,12 @@ class Parametros:
 
     @property
     def Dh_canal(self) -> float:
+        # Diâmetro hidráulico Dh = 4A/P (seção 25 × 125 mm -> 41,7 mm)
         return 4.0 * self.A_canal / (2.0 * (self.s_canal + self.H_canal))
 
     @property
     def alfa_canal(self) -> float:
+        # Razão de aspecto α = menor/maior dimensão (0,2), usada em fRe(α)
         return min(self.s_canal, self.H_canal) / max(self.s_canal, self.H_canal)
 
     @property
@@ -125,30 +138,50 @@ class Parametros:
 # Correlações elementares                                                     #
 # --------------------------------------------------------------------------- #
 def K_collar(sigma: float, C: float = 1.5) -> float:
-    """Coeficiente de perda de placa perfurada (Collar): K = C(1-σ)/σ², base em Vg."""
+    """Coeficiente de perda de placa perfurada (correlação de Collar).
+
+    K = C(1-σ)/σ², usado em Δp = K ρ Vg²/2, onde Vg = ṁ/(ρ A_g) é a velocidade
+    superficial calculada com a área GEOMÉTRICA da grelha (e não com a área
+    livre). O efeito da obstrução já está embutido no termo 1/σ².
+    """
     return C * (1.0 - sigma) / sigma ** 2
 
 
 def fRe_retangular(alfa: float) -> float:
-    """Produto f·Re (Darcy) para escoamento laminar desenvolvido em duto retangular (Shah & London)."""
+    """Produto f·Re (fator de atrito de Darcy) em duto retangular, laminar e desenvolvido.
+
+    Polinômio de Shah & London (1978) em α = menor/maior lado (0 < α ≤ 1);
+    vale 96 para placas paralelas (α -> 0) e 56,9 para seção quadrada.
+    O fator de atrito é obtido como f = fRe / Re.
+    """
     return 96.0 * (1 - 1.3553 * alfa + 1.9467 * alfa ** 2 - 1.7012 * alfa ** 3
                    + 0.9564 * alfa ** 4 - 0.2537 * alfa ** 5)
 
 
 def zeta_obstaculo(sigma: float, Cc: float = 0.62) -> float:
-    """Perda de um obstáculo (contração + expansão), base na velocidade na área livre."""
+    """Coeficiente de perda de um obstáculo, referido à velocidade na área livre Vl.
+
+    O escoamento contrai até a veia contraída (área Cc·A_l) e depois se expande:
+      ζc = (1/Cc - 1)²  -> perda da re-expansão logo após a veia contraída;
+      ζe = (1 - A_l/A_d)² = (1 - σ)²  -> expansão brusca (Borda-Carnot) até a seção total.
+    """
     zc = (1.0 / Cc - 1.0) ** 2
     ze = (1.0 - sigma) ** 2
     return zc + ze
 
 
 def carregar_ventilador(arq: str = ARQ_VENTILADOR) -> Tuple[np.ndarray, np.ndarray]:
+    """Lê os pontos (ṁ [kg/s], Δp [Pa]) digitalizados da Figura 2 do enunciado."""
     d = np.loadtxt(arq, delimiter=",", skiprows=1)
     return d[:, 0], d[:, 1]
 
 
 def dp_ventilador(m, p: Parametros):
-    """Elevação de pressão estática do ventilador [Pa] por interpolação linear."""
+    """Elevação de pressão estática do ventilador [Pa] por interpolação linear.
+
+    Acima da vazão livre (último ponto, Δp = 0) a curva não é definida e o
+    resultado é NaN, em vez de uma extrapolação sem sentido físico.
+    """
     mv, dpv = carregar_ventilador(p.arq_ventilador)
     return np.interp(m, mv, dpv, right=np.nan)
 
@@ -156,13 +189,22 @@ def dp_ventilador(m, p: Parametros):
 # --------------------------------------------------------------------------- #
 # Perdas de pressão de cada elemento (funções da vazão mássica)               #
 # --------------------------------------------------------------------------- #
+# Cada função recebe a vazão mássica que atravessa o elemento e devolve a perda
+# em Pa. São usadas para montar a curva do sistema e, depois de achado o ponto
+# de operação, para detalhar a contribuição de cada elemento.
+
 def perdas_entrada(m: float, p: Parametros) -> float:
+    """Grelha de entrada do gabinete: é atravessada pela vazão TOTAL (elemento em série)."""
     Vg = m / (p.rho * p.A_entrada)
     return K_collar(p.sigma_entrada, p.C_collar) * p.rho * Vg ** 2 / 2.0
 
 
 def perdas_canal(mc: float, p: Parametros) -> Dict[str, float]:
-    """Perdas em um canal: distribuída (fL/Dh) e localizada (ζ)."""
+    """Perdas em um canal: Δp_c = (fL/Dh + ζ) ρV²/2, separadas em atrito e singular.
+
+    V é a velocidade média no canal e Re é baseado no diâmetro hidráulico.
+    Com f = fRe/Re, o termo de atrito fica linear em V (regime laminar).
+    """
     V = mc / (p.rho * p.A_canal)
     if V <= 0:
         return {"atrito": 0.0, "singular": 0.0, "total": 0.0}
@@ -174,7 +216,12 @@ def perdas_canal(mc: float, p: Parametros) -> Dict[str, float]:
 
 
 def perdas_fonte(mf: float, p: Parametros) -> Dict[str, float]:
-    """Perdas na fonte: grelha de entrada + n obstáculos + grelha de saída (série)."""
+    """Perdas na fonte: grelha de entrada + n obstáculos + grelha de saída (em série).
+
+    As grelhas usam a correlação de Collar com a velocidade de face Vg (seção
+    75 × 125 mm). Os obstáculos ocupam a mesma seção, então a velocidade na sua
+    área livre é Vl = Vg/σ_obst; as perdas dos n obstáculos são somadas.
+    """
     Vg = mf / (p.rho * p.A_fonte)                 # velocidade de face da fonte
     Vl = Vg / p.sigma_obst                        # velocidade na área livre do obstáculo
     ent = K_collar(p.sigma_fonte_ent, p.C_collar) * p.rho * Vg ** 2 / 2.0
@@ -186,8 +233,17 @@ def perdas_fonte(mf: float, p: Parametros) -> Dict[str, float]:
 # --------------------------------------------------------------------------- #
 # Inversas: vazão em cada ramo para uma dada diferença de pressão             #
 # --------------------------------------------------------------------------- #
+# Nos ramos em paralelo a incógnita natural é o Δp comum (plenums de pressão
+# uniforme). Por isso é útil escrever ṁ = função(Δp) para cada ramo; as duas
+# inversas abaixo são explícitas, sem iteração.
 def vazao_canal(dp: float, p: Parametros) -> float:
-    """Δp = a V² + b V  (a: termo inercial, b: termo laminar)  ->  V explícito."""
+    """Vazão em UM canal sujeito a Δp.
+
+    Substituindo f = fRe·μ/(ρ V Dh) em Δp_c = (fL/Dh + ζ)ρV²/2 obtém-se
+        Δp = a V² + b V,  com  a = ζρ/2  (perdas singulares, inercial)
+                               b = fRe·μ·L/(2 Dh²)  (atrito laminar, viscoso)
+    e V é a raiz positiva dessa equação do 2º grau.
+    """
     a = p.zeta_canal * p.rho / 2.0
     b = fRe_retangular(p.alfa_canal) * p.mu * p.L_canal / (2.0 * p.Dh_canal ** 2)
     V = (-b + np.sqrt(b ** 2 + 4.0 * a * dp)) / (2.0 * a)
@@ -195,22 +251,35 @@ def vazao_canal(dp: float, p: Parametros) -> float:
 
 
 def coef_fonte(p: Parametros) -> float:
-    """Coeficiente global da fonte referido à velocidade de face: Δp = K_f ρ Vg²/2."""
+    """Coeficiente global da fonte referido à velocidade de face: Δp = K_f ρ Vg²/2.
+
+    Como os elementos estão em série, os coeficientes se somam depois de
+    referidos à mesma velocidade: o termo dos obstáculos, definido com
+    Vl = Vg/σ_obst, é dividido por σ_obst².
+    """
     return (K_collar(p.sigma_fonte_ent, p.C_collar) + K_collar(p.sigma_fonte_sai, p.C_collar)
             + p.n_obst * zeta_obstaculo(p.sigma_obst, p.Cc) / p.sigma_obst ** 2)
 
 
 def vazao_fonte(dp: float, p: Parametros) -> float:
+    """Vazão na fonte sujeita a Δp (todas as perdas são quadráticas: inversão direta)."""
     Vg = np.sqrt(2.0 * dp / (coef_fonte(p) * p.rho))
     return p.rho * Vg * p.A_fonte
 
 
 def distribuir(m: float, p: Parametros) -> Tuple[float, float, float]:
-    """Resolve a associação em paralelo: Σ ṁ_ramos(Δp_par) = ṁ.
-    Retorna (Δp_paralelo, ṁ_canal, ṁ_fonte)."""
+    """Divide a vazão total ṁ entre os ramos em paralelo.
+
+    Todos os ramos estão sob o mesmo Δp_par; a conservação da massa no plenum
+    de entrada exige  n·ṁ_c(Δp_par) + ṁ_f(Δp_par) = ṁ.  Como o lado esquerdo
+    cresce monotonicamente com Δp_par, a raiz é única.
+    Retorna (Δp_par, ṁ_canal, ṁ_fonte).
+    """
     if m <= 0:
         return 0.0, 0.0, 0.0
     g = lambda dp: p.n_canais * vazao_canal(dp, p) + vazao_fonte(dp, p) - m
+    # Intervalo de busca: g(0) = -ṁ < 0; dobra-se o limite superior até g mudar
+    # de sinal, e o método de Brent encontra a raiz dentro de [0, hi].
     hi = 1.0
     while g(hi) < 0:
         hi *= 2.0
@@ -219,7 +288,11 @@ def distribuir(m: float, p: Parametros) -> Tuple[float, float, float]:
 
 
 def dp_sistema(m, p: Parametros):
-    """Curva característica do sistema: Δp_sis(ṁ) = Δp_entrada + Δp_paralelo."""
+    """Curva característica do sistema: Δp_sis(ṁ) = Δp_entrada + Δp_paralelo.
+
+    A entrada está em série com o conjunto em paralelo, então as perdas se
+    somam. Aceita um número ou um vetor de vazões (para traçar a curva).
+    """
     m_arr = np.atleast_1d(np.asarray(m, dtype=float))
     out = np.array([perdas_entrada(mi, p) + distribuir(mi, p)[0] for mi in m_arr])
     return out if np.ndim(m) else float(out[0])
@@ -261,9 +334,19 @@ class Resultado:
 
 
 def resolver(p: Parametros | None = None) -> Resultado:
+    """Resolve o gabinete completo para os parâmetros dados.
+
+    1. Ponto de operação: interseção das curvas do ventilador e do sistema.
+    2. Distribuição das vazões e perdas em cada elemento.
+    3. Velocidades, Reynolds e comprimento de entrada dos canais.
+    4. Balanços de energia: temperatura de saída de cada caminho e da descarga.
+    5. Verificações de conservação de massa, energia e fechamento de pressão.
+    """
     p = p or Parametros()
     mv, _ = carregar_ventilador(p.arq_ventilador)
-    # Ponto de operação: Δp_vent(ṁ) - Δp_sis(ṁ) = 0
+    # 1) Ponto de operação: Δp_vent(ṁ) - Δp_sis(ṁ) = 0. Em ṁ ≈ 0 o ventilador
+    # supera o sistema (h > 0); na vazão livre do ventilador, Δp_vent = 0 < Δp_sis
+    # (h < 0). Logo há uma raiz nesse intervalo, encontrada pelo método de Brent.
     h = lambda m: dp_ventilador(m, p) - dp_sistema(m, p)
     m = brentq(h, 1e-9, mv[-1], xtol=1e-14, rtol=1e-12)
 
@@ -275,15 +358,26 @@ def resolver(p: Parametros | None = None) -> Resultado:
     Vf = mf / (p.rho * p.A_fonte)
     Ve = m / (p.rho * p.A_entrada)
     Re = p.rho * Vc * p.Dh_canal / p.mu
+    # Comprimento de entrada hidrodinâmica laminar, L_h ≈ 0,05·Re·Dh. Comparado
+    # com L_canal, indica se a hipótese de escoamento desenvolvido é razoável.
     Lh = 0.05 * Re * p.Dh_canal
 
-    # Balanços de energia em cada caminho (volume de controle do canal/fonte)
+    # Balanços de energia em cada caminho (volume de controle do canal/fonte),
+    # regime permanente, paredes externas adiabáticas, sem variações de energia
+    # cinética/potencial:  Q_i = ṁ_i cp (T_s,i - T_amb)  ->  T_s,i = T_amb + Q_i/(ṁ_i cp).
+    # Como todos os canais têm a mesma vazão, o mais quente é o de maior carga.
     T_c = [p.T_amb + Q / (mc * p.cp) for Q in p.Q_canais]
     T_f = p.T_amb + p.Q_fonte / (mf * p.cp)
     # Mistura adiabática no plenum de saída: ṁ cp T_d = Σ ṁ_i cp T_i
     T_d = (sum(mc * T for T in T_c) + mf * T_f) / m
 
     pc, pf = perdas_canal(mc, p), perdas_fonte(mf, p)
+    # Verificações (todas devem ser ~0, na precisão de máquina):
+    #  - massa: os ramos somam a vazão total;
+    #  - energia: a temperatura de mistura reproduz o calor total (145 W);
+    #  - pressão: ventilador = entrada + paralelo no ponto de operação;
+    #  - resíduos: recalculando as perdas pelas expressões diretas (e não pelas
+    #    inversas), canal e fonte dão o mesmo Δp_par.
     verif = {
         "erro_massa_kg_s": p.n_canais * mc + mf - m,
         "erro_energia_W": m * p.cp * (T_d - p.T_amb) - p.Q_total,
@@ -296,6 +390,7 @@ def resolver(p: Parametros | None = None) -> Resultado:
 
 
 def resumo(r: Resultado) -> str:
+    """Texto com os principais resultados (impresso pela Parte II e pelo próprio módulo)."""
     p = r.p
     L = []
     L.append(f"Ponto de operação: ṁ = {r.m*1e3:.3f} g/s  (Q = {r.m/p.rho*1e3:.3f} L/s = "

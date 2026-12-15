@@ -1,13 +1,18 @@
 %% PARTE II — Configuração original
+% Resolve o gabinete com os dados do enunciado, imprime os resultados
+% (ponto de operação, perdas, vazões, velocidades, Re, Lh, temperaturas e
+% verificações) e salva a tabela parte2_resultados.csv e as figuras.
+% Caminhos: as funções do modelo ficam em funcoes/; os resultados vão para
+% ../resultados/matlab/. O script também roda sozinho, sem o main.m.
 aqui = fileparts(mfilename('fullpath'));
 addpath(fullfile(aqui, 'funcoes'));
 saida = fullfile(fileparts(aqui), 'resultados', 'matlab');
 if ~exist(saida, 'dir'), mkdir(saida); end
 if ~exist('gerar_figuras', 'var'), gerar_figuras = true; end   % false: só números (útil em matlab -batch)
 
-p = parametros_padrao();
+p = parametros_padrao();     % configuração original
 g = geometria(p);
-r = resolver_gabinete(p);
+r = resolver_gabinete(p);    % todo o cálculo acontece aqui; o resto é saída
 
 fprintf('=== PARTE II — CONFIGURAÇÃO ORIGINAL ===\n');
 fprintf('Ponto de operação: m = %.3f g/s (%.3f L/s), dp_vent = %.3f Pa\n', r.m*1e3, r.m/p.rho*1e3, r.dp_vent);
@@ -38,7 +43,10 @@ grid on; xlabel('Vazão mássica [g/s]'); ylabel('Pressão [Pa]'); xlim([0 10]);
 legend('Ventilador', 'Sistema', 'Ponto de operação'); title('Curvas características');
 exportgraphics(f1, fullfile(saida, 'p2_ponto_operacao.png'), 'Resolution', 200);
 
-% Participação dos elementos (cada caminho série = entrada + ramo)
+% Participação dos elementos (cada caminho série = entrada + ramo).
+% As barras são empilhadas POR CAMINHO: os ramos em paralelo têm o mesmo
+% dp, então somar as perdas de ramos paralelos entre si seria errado.
+% Cada linha de M é um caminho; as colunas que não pertencem a ele são zero.
 f2 = figure('Name', 'Participação das perdas');
 M = [r.dp_ent r.perdas_canal.atrito r.perdas_canal.singular 0 0 0;
      r.dp_ent 0 0 r.perdas_fonte.entrada r.perdas_fonte.obstaculos r.perdas_fonte.saida];
@@ -51,6 +59,7 @@ title('Participação dos elementos na perda total');
 exportgraphics(f2, fullfile(saida, 'p2_participacao_perdas.png'), 'Resolution', 200);
 end
 
+% Tabela de resultados (vazões em g/s)
 T = table({'m_total_g_s'; 'dp_vent_Pa'; 'dp_entrada_Pa'; 'dp_paralelo_Pa'; 'm_canal_g_s'; 'm_fonte_g_s'; ...
            'V_canal_m_s'; 'V_fonte_m_s'; 'Re_canal'; 'Lh_canal_m'; 'T_canal1a4_C'; 'T_canal5_C'; ...
            'T_fonte_C'; 'T_descarga_C'}, ...

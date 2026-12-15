@@ -1,4 +1,9 @@
 %% PARTE IV — Alternativas de projeto A, B, C e D
+% Cada alternativa é a configuração original com alguns parâmetros trocados;
+% nenhuma equação muda. A atua na entrada (em SÉRIE: muda a vazão total);
+% B e C atuam na fonte (um ramo em PARALELO: mudam a divisão da vazão).
+% Caminhos: as funções do modelo ficam em funcoes/; os resultados vão para
+% ../resultados/matlab/. O script também roda sozinho, sem o main.m.
 aqui = fileparts(mfilename('fullpath'));
 addpath(fullfile(aqui, 'funcoes'));
 saida = fullfile(fileparts(aqui), 'resultados', 'matlab');
@@ -7,7 +12,7 @@ if ~exist('gerar_figuras', 'var'), gerar_figuras = true; end   % false: só núm
 
 base = parametros_padrao();
 alt = {'Original', 'A', 'B', 'C', 'D'};
-P = repmat(base, 1, 5);
+P = repmat(base, 1, 5);   % 5 cópias da configuração original; altera-se cada uma
 P(2).sigma_entrada = 0.75;
 P(3).sigma_fonte_ent = 0.70; P(3).sigma_fonte_sai = 0.70;
 P(4).sigma_obst = 0.75;
@@ -15,6 +20,7 @@ P(5).sigma_entrada = 0.75; P(5).sigma_fonte_ent = 0.70; P(5).sigma_fonte_sai = 0
 
 fprintf('\n=== PARTE IV — ALTERNATIVAS ===\n');
 fprintf('%-9s %8s %8s %9s %9s %8s %8s %8s %8s  %s\n', 'Alt.', 'm[g/s]', 'dp[Pa]', 'mc[g/s]', 'mf[g/s]', 'T5[C]', 'Tf[C]', 'Td[C]', 'Tmax', 'caminho');
+% V guarda, por alternativa: m, dp, m_canal, m_fonte, T5, Tf, Td e Tmax
 V = zeros(5, 8); cam = cell(5, 1);
 for k = 1:5
     r = resolver_gabinete(P(k));

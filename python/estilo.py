@@ -37,6 +37,7 @@ plt.rcParams.update({
 
 
 def salvar(fig, nome):
+    """Salva a figura em resultados/figuras/<nome> (200 dpi) e libera a memória."""
     caminho = os.path.join(DIR_FIG, nome)
     fig.savefig(caminho)
     plt.close(fig)
